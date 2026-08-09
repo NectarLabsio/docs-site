@@ -116,7 +116,7 @@ Blend auctions run in two phases over 400 blocks: the **lot** scales 0%→100% o
 
 | Protocol | Status | Notes |
 |----------|--------|-------|
-| **Blend** | Live | User-liquidation, bad-debt, and interest auctions. The reference adapter ships in the keeper. |
+| **Blend** | Live | User-liquidation fills (full, proven live); bad-debt fills (fill-and-hold, funded by the keeper float — the backstop-LP lot is held, not liquidated); interest auctions detected but deferred (their bid is backstop LP the keeper does not hold). The reference adapter ships in the keeper. |
 | **DeFindex** | Live (adapter) | A second adapter that **rebalances a DeFindex vault's own funds** — it never draws Nectar vault capital. Enabled only when `DEFINDEX_VAULT` is set. |
 | Other protocols | Roadmap | Anyone can add one by implementing the `ProtocolAdapter` interface from the [keeper-sdk](./developers/keeper-sdk). |
 

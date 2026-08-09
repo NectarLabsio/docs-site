@@ -286,11 +286,11 @@ This section walks the production liquidation path end to end — the heart of N
 
 [Blend](https://www.blend.capital/) is a lending protocol on Soroban. When a borrower's position becomes undercollateralized, Blend opens a **Dutch auction** that anyone can fill. Blend models three auction kinds, mapped to different `submit()` request types:
 
-| Auction kind | What the keeper pays (bid) | What it receives (lot) | `submit()` request type |
-|---|---|---|---|
-| User liquidation | Borrower's debt assets | Borrower's collateral | 6 |
-| Bad debt | Socialized bad debt | Backstop's bTokens | 7 |
-| Interest | BLND | Accumulated backstop interest | 8 |
+| Auction kind | Bid (what filling consumes) | Lot (what the filler receives) | `submit()` request type | Keeper support |
+|---|---|---|---|---|
+| User liquidation | The borrower's debt positions — the filler **assumes the dToken debt** (no tokens move at fill) and repays it in the same transaction | The borrower's collateral positions (bTokens), withdrawn in the same transaction | 6 | Full |
+| Bad debt | The backstop's dToken debt — assumed by the filler and repaid in the same transaction | **Backstop LP tokens** (the BLND:USDC pool token), drawn to the filler | 7 | Fill-and-hold (keeper float; LP held) |
+| Interest | **Backstop LP tokens** the filler must already hold and pre-approve | The accrued interest, in underlying tokens | 8 | Detected, deferred |
 
 A Blend auction is a **two-phase Dutch auction** measured in ledger blocks elapsed since the auction's start block. Over the first phase the **lot scales 0% → 100%** while the bid stays at 100%; over the second phase the **bid scales 100% → 0%** while the lot stays at 100%:
 
@@ -332,7 +332,7 @@ Any position with `HF < 1.0` is liquidatable and becomes a task, prioritized by 
 
 **2. Draw.** For a profitable auction, the keeper calls `draw(keeper, bid)`. The vault verifies the keeper against the registry, transfers the bid, increments `active_liq`, records the outstanding draw, and calls `mark_draw` — which starts the slash clock. From this moment the keeper has `slash_timeout` seconds (3600s on testnet) to return capital before its stake becomes slashable.
 
-**3. Fill.** The keeper submits the fill to Blend's `submit()` with the request type for the auction kind. Blend transfers the lot (collateral) to the keeper and consumes the bid (debt repayment). Fills go through bounded exponential backoff (at most 3 attempts, ~1s then ~2s), but only *transient* infrastructure failures are retried — deterministic contract failures (`AlreadyFilled`, `insufficient balance`, `unauthorized`) fail fast so the keeper does not burn fees on a doomed transaction.
+**3. Fill.** A Blend fill moves no tokens by itself — the filler *assumes* the auctioned debt positions. The keeper therefore submits ONE atomic `submit()` carrying the fill request plus a repay per debt asset plus a withdrawal of every seized collateral asset: either the keeper ends the transaction holding real tokens and no debt, or nothing happened at all. The liquidation percent is chosen by simulating `new_auction` against the pool itself (Blend rejects percents that miss its post-liquidation health band). Fills go through bounded exponential backoff (at most 3 attempts, ~1s then ~2s), but only *transient* infrastructure failures are retried — deterministic contract failures (`AlreadyFilled`, `insufficient balance`, `unauthorized`) fail fast so the keeper does not burn fees on a doomed transaction.
 
 :::tip Graceful contention
 Multiple keepers may race the same auction. The first confirmed transaction wins; the losers get `AlreadyFilled` / `AuctionNotFound`. A loser drew capital but never spent it, so it returns the draw unchanged — no profit, no loss. There is no coordinator and no single point of failure.

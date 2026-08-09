@@ -145,9 +145,12 @@ risk-free.
   are moving fast. Between filling an auction and converting the collateral to
   USDC, the collateral's value can drop. The realized USDC may be less than the
   modeled lot value, turning a "profitable" fill into a loss.
-- **Bad-debt auctions.** Blend's bad-debt auctions hand the filler **socialized
-  bad debt** in exchange for backstop collateral. These carry a different and
-  generally higher risk profile than ordinary user-liquidation auctions.
+- **Bad-debt auctions.** Blend's bad-debt auctions make the filler assume the
+  backstop's leftover debt (repaid at fill) in exchange for **backstop LP
+  tokens** (the BLND:USDC pool token) — not USDC. The keeper funds these fills
+  from its own operator float, never from vault capital, and holds the LP at a
+  conservative haircut valuation until it can be unwound (mainnet). Depositor
+  funds are not exposed to this path.
 
 When `return_proceeds` repays less than was drawn, the vault simply does not
 record a profit for that draw — the loss is absorbed by the pool and shows up as

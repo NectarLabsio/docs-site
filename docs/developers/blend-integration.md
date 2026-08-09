@@ -31,11 +31,13 @@ On testnet, USDC is Circle testnet USDC — a Circle-issued Stellar Asset Contra
 
 Blend v2 stores auctions under a numeric kind. The keeper models them as `AuctionType`:
 
-| Auction | `AuctionType` | Blend `submit()` request type | What you pay (bid) | What you receive (lot) |
+| Auction | `AuctionType` | Blend `submit()` request type | Bid (consumed by the fill) | Lot (received by the filler) |
 | --- | --- | --- | --- | --- |
-| User liquidation | `AuctionUserLiquidation` (0) | `6` (`FillUserLiquidationAuction`) | Borrower's debt assets | Borrower's collateral (bTokens) |
-| Bad debt | `AuctionBadDebt` (1) | `7` (`FillBadDebtAuction`) | Socialized bad debt | Backstop's bTokens |
-| Interest | `AuctionInterest` (2) | `8` (`FillInterestAuction`) | BLND | Accumulated backstop interest |
+| User liquidation | `AuctionUserLiquidation` (0) | `6` (`FillUserLiquidationAuction`) | The borrower's dToken debt positions — **assumed** by the filler (no tokens transfer at fill) and repaid atomically in the same `submit` | The borrower's collateral positions (bTokens), withdrawn in the same `submit` |
+| Bad debt | `AuctionBadDebt` (1) | `7` (`FillBadDebtAuction`) | The backstop's dToken debt positions — assumed and repaid atomically | **Backstop LP tokens** (BLND:USDC pool token), drawn to the filler |
+| Interest | `AuctionInterest` (2) | `8` (`FillInterestAuction`) | **Backstop LP tokens** — pre-held and pre-approved by the filler | Accrued interest in underlying tokens |
+
+The keeper fills user liquidations fully, fills bad debt fill-and-hold from its own float (the LP lot cannot be liquidated to vault USDC before mainnet), and only **detects** interest auctions — it holds no backstop LP to bid with, so it logs the deferral and never attempts the fill.
 
 The on-chain storage kind (0/1/2) and the `submit()` request type (6/7/8) are **different numbers** — a common source of confusion. The keeper maps between them in `AuctionType.requestType()`:
 

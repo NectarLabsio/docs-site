@@ -112,15 +112,15 @@ The "fair price" point is `elapsed = 200`, where both legs sit at 100%. The keep
 ratio = lotValue / bidValue   (Σ amount · phasePct · oraclePrice over each leg)
 ```
 
-If `ratio < MIN_PROFIT` (default `1.02`), the keeper **does not draw and does not fill** — it logs `not profitable` and moves on. Otherwise it submits the fill. There are three auction kinds, mapped to Blend `submit()` request types:
+If `ratio < MIN_PROFIT` (default `1.02`), the keeper **does not draw and does not fill** — it logs `not profitable` and moves on. The three auction kinds map to Blend `submit()` request types, and the keeper supports each to the level its verified mechanics allow:
 
-| Auction kind | `request_type` |
-|---|---|
-| User liquidation | 6 |
-| Bad debt | 7 |
-| Interest | 8 |
+| Auction kind | `request_type` | Keeper support |
+|---|---|---|
+| User liquidation | 6 | Full: atomic fill + repay + collateral withdrawal, proceeds to the vault |
+| Bad debt | 7 | Fill-and-hold: atomic fill + repay from the keeper's own float; the backstop-LP lot is held and reported at a haircut valuation |
+| Interest | 8 | Detected, deferred: the bid is backstop LP tokens the keeper does not hold |
 
-The Blend reference adapter creates the user-liquidation auction at 50% (`new_liquidation_auction(user, 0.5 · 1e7)`), reads it back, then submits a fill request (`{address, amount=0, request_type}`) via `submit(from, from, from, requests)`. Blend transfers the auction lot (collateral) to the keeper and consumes the bid (debt repayment).
+For a user liquidation the adapter creates the auction via `new_auction(0, user, bid, lot, percent)` with the percent chosen by **simulating against the pool** (Blend requires the post-liquidation health factor to land in [1.03, 1.15], so a fixed percent reverts), reads the auction back, and then submits ONE atomic transaction: `submit(from, from, from, [fill(percent=100), repay per debt asset, withdraw_collateral per seized asset])`. A fill by itself moves no tokens — the filler assumes the dToken debt — so the atomic repay+withdraw is what turns the fill into held tokens with no debt.
 
 :::tip Graceful contention
 Multiple keepers may race the same auction. The first confirmed transaction wins; the losers get `ErrAlreadyFilled` (Blend's `AuctionNotFound` / `AlreadyFilled` / `#4`). A loser drew capital but never spent it, so it returns the draw unchanged — no profit, no loss. There is no coordinator and no single point of failure.
