@@ -57,7 +57,7 @@ func (t AuctionType) requestType() uint32 {
 }
 ```
 
-Only user-liquidation auctions can be *created* by a keeper (via `new_liquidation_auction`). Interest and bad-debt auctions are triggered by the pool's own internal accounting — there is no creation entry point for them, so the keeper only ever reads and fills those.
+All three auction kinds are created through the same **permissionless** pool entry point, `new_auction(auction_type, user, bid, lot, percent)` — anyone may call it; validation (not authorization) constrains the arguments. For user liquidations the keeper picks `percent` by simulating against the pool (the post-liquidation health factor must land in [1.03, 1.15]). For bad-debt auctions `user` must be the backstop, `percent` must be exactly 100, the bid lists underlyings the backstop owes, and the lot must be exactly the backstop LP token — the keeper creates these itself when the backstop carries bad debt. Interest auctions can also be created permissionlessly, but the keeper only detects them (their fill requires backstop LP it does not hold).
 
 ## Dutch-auction mechanics
 
@@ -230,26 +230,35 @@ Two correctness details that the code is careful about:
 - The map keys **must** be in sorted lexicographic order (`address`, `amount`, `request_type`) for a Soroban `Map<Symbol, Val>`, otherwise the pool rejects the submit.
 - The scalar types matter: `request_type` is `u32`, `amount` is `i128`. Sending the right keys with the wrong types still fails.
 
-The convenience entry points wrap the builder:
+There are deliberately **no bare fill entry points**: a fill by itself moves no tokens (the filler assumes dToken debt), so every fill ships inside an atomic multi-request submit:
 
 ```go
-// keeper/blend/auction.go
-func FillUserLiquidationAuction(rpc *soroban.Client, horizonURL string, kp *keypair.Full, passphrase, poolAddr, user string) error // request_type 6
-func FillBadDebtAuction(...)  // request_type 7
-func FillInterestAuction(...) // request_type 8
-func FillByType(..., kind AuctionType) error // dispatches by kind
+// keeper/blend/submit.go — user liquidation:
+//   [6 FillUserLiquidation, 5 Repay per debt asset, 3 WithdrawCollateral per seized asset]
+func FillAndUnwind(rpc *soroban.Client, horizonURL string, kp *keypair.Full, passphrase, poolAddr, user string,
+	fillPct int64, repays []RepayLeg, collateralAssets []string) (string, error)
+
+// keeper/blend/baddebt.go — bad debt:
+//   [7 FillBadDebt, 5 Repay per assumed leg]   (repay funded by the keeper float)
+func FillBadDebtAndRepay(rpc *soroban.Client, horizonURL string, kp *keypair.Full, passphrase, poolAddr, backstop string,
+	fillPct int64, repays []RepayLeg) (string, error)
+
+// Past t=400 the scaled bid is empty — the lot is free for the tx fee:
+func FillBadDebtFree(rpc *soroban.Client, horizonURL string, kp *keypair.Full, passphrase, poolAddr, backstop string) (string, error)
 ```
 
 ### What `Execute` does end to end
 
 The Blend adapter's `Execute` runs one liquidation task:
 
-1. **Create** the user-liquidation auction at 50% (`CreateAuction(..., user, 50)`). If it already exists (`AuctionExists` / error `#5`), this is a no-op.
-2. **Read** the auction back with `GetAuction`.
-3. **Price** it with `Profitability` against the latest ledger; bail out with a `not profitable` note if it is below `MIN_PROFIT`.
-4. **Draw** the bid amount of capital from the [Nectar Vault](./contracts/nectar-vault) (only if the bid is non-zero).
-5. **Fill** via `FillAuction`, measuring draw→fill latency for registry performance metrics.
-6. **Swap** the seized collateral to USDC through the configured DEX, then **return** the real proceeds to the vault.
+1. **Create** the user-liquidation auction if absent, with the percent chosen by read-only `new_auction` simulations against the pool (`FindLiquidationPercent` — a fixed percent reverts on most positions). If it already exists, use it.
+2. **Read** the auction back and handle the curve: past t=400 the scaled bid is empty (the repay-carrying fill would revert), so stale auctions are deleted at t≥500 and re-created.
+3. **Price** it with `Profitability` against the latest ledger; bail out with a `not profitable` note below `MIN_PROFIT`.
+4. **Draw** exactly the capital the fill needs from the [Nectar Vault](./contracts/nectar-vault): each settle-asset debt leg padded 1%, plus oracle-capped router quotes for non-USDC legs (routes verified *before* the draw).
+5. **Fill atomically** via `FillAndUnwind` — fill + repay every leg + withdraw all collateral in ONE submit — measuring draw→fill latency for registry metrics. Ambiguous outcomes are resolved by transaction hash before anything else moves.
+6. **Swap** the seized collateral to USDC through the configured DEX, then **return** the measured proceeds (the keeper's USDC delta over its own pre-draw float) to the vault.
+
+Bad-debt tasks run a separate path (`executeBadDebt`): create the backstop's auction (settle-asset legs only), wait for the haircut-discounted LP lot to clear `MIN_PROFIT`, then fill+repay from the **keeper's own float** — never vault capital — and hold the received backstop LP, reporting its value every scan. Interest auctions are logged and skipped.
 
 Proceeds are always measured, never synthesized: an asset whose swap fails is held rather than booked as phantom profit, and capital is only returned when it was actually drawn.
 
