@@ -115,7 +115,7 @@ Common shapes and fixes:
 | `get tasks failed protocol=blend err=latest ledger: …` | `getLatestLedger` failed | Same as above — RPC node health. |
 
 :::tip Built-in retry policy
-Write calls (`register`, `draw`, `return_proceeds`, auction `submit`, `new_liquidation_auction`) go through `InvokeWithRetry` with exponential backoff. The default is **3 attempts**, 1s initial delay, 2× backoff; `draw` uses a tighter **2 attempts** (re-drawing is the riskier side). Retries fire only on transient infra errors — `tx_too_late`, `tx_insufficient_fee`, `resource_exhaust`, `timeout`, `connection reset`, `connection refused`, `eof`, `sequence`. Deterministic contract failures (`insufficient_balance`, `already filled`, `AuctionNotFound`, `contract error`, `unauthorized`, `already registered`) are **never** retried, because re-broadcasting only burns fees.
+Write calls (`register`, `draw`, `return_proceeds`, auction `submit`, `new_auction`) go through `InvokeWithRetry` with exponential backoff. The default is **3 attempts**, 1s initial delay, 2× backoff; `draw` uses a tighter **2 attempts** (re-drawing is the riskier side). Retries fire only on transient infra errors — `tx_too_late`, `tx_insufficient_fee`, `resource_exhaust`, `timeout`, `connection reset`, `connection refused`, `eof`, `sequence`. Deterministic contract failures (`insufficient_balance`, `already filled`, `AuctionNotFound`, `contract error`, `unauthorized`, `already registered`) are **never** retried, because re-broadcasting only burns fees.
 :::
 
 A `cycle error: …` WARN line every cycle is the symptom to watch: the daemon catches per-cycle errors, logs them, surfaces them on the dashboard event feed, and moves on to the next tick. One transient error is normal; the same error every cycle indicates a persistent misconfiguration.
@@ -129,7 +129,7 @@ A contract call is built, **simulated**, assembled with the simulation's resourc
 ### Simulation rejected the call
 
 ```text
-21:16:02.551 [keeper-alpha] WARN execute failed protocol=blend type=liquidation target=GABC..WXYZ err=create auction: new_liquidation_auction: ... draw sim: DrawLimitExceeded
+21:16:02.551 [keeper-alpha] WARN execute failed protocol=blend type=liquidation target=GABC..WXYZ err=create auction: new_auction: ... draw sim: DrawLimitExceeded
 ```
 
 A line containing `<fn> sim: <error>` means `simulateTransaction` rejected the call **before** it was ever submitted — the contract would have reverted. The error text carries the contract error variant (or a `#N` error code). Map it to the right table:

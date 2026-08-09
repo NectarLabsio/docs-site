@@ -185,7 +185,7 @@ The series itself is reconstructed from real on-chain realized profit (`proceeds
 
 ### Blend
 
-[Blend Protocol](https://www.blend.capital/) — the Soroban lending protocol whose liquidation auctions Nectar's keepers fill. Nectar reads Blend's reserves, positions, and auctions, and fills via the pool's `submit` and `new_liquidation_auction` entry points. Testnet pool (Blend V2): `CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF`. Implemented in the keeper's `blend` package and the `adapters/blend` [adapter](#protocoladapter).
+[Blend Protocol](https://www.blend.capital/) — the Soroban lending protocol whose liquidation auctions Nectar's keepers fill. Nectar reads Blend's reserves, positions, and auctions, creates auctions via the pool's permissionless `new_auction` entry point, and fills via atomic `submit` requests. Testnet pool (Blend V2): `CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF`. Implemented in the keeper's `blend` package and the `adapters/blend` [adapter](#protocoladapter).
 
 ### DeFindex
 

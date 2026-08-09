@@ -18,10 +18,10 @@ Every on-chain value in Nectar is an `i128` at 7-decimal precision: **1 USDC = 1
 The fill decision lives in the Blend adapter's `Execute` (`keeper/adapters/blend/adapter.go`) and the profitability engine in `keeper/blend/auction.go`. The sequence for a single underwater position is:
 
 1. **Detect.** `GetTasks` loads the pool, lists positions, and computes each one's health factor (`hf`). Positions with `hf >= 1.0` are skipped. Each underwater position becomes a `liquidation` task whose `Priority` is set by how underwater it is.
-2. **Create the auction.** `Execute` calls `new_liquidation_auction(user, 50 * 1e7)` on the pool — a user-liquidation auction sized at **50%** of the position's debt. If the auction already exists (`AuctionExists` / `#5`), that's swallowed as success.
+2. **Create the auction.** `Execute` calls the pool's permissionless `new_auction(0, user, bid, lot, percent)`, with the percent chosen by **simulating against the pool** (`FindLiquidationPercent`): Blend requires the post-liquidation health factor to land in [1.03, 1.15], so a fixed percent reverts on most positions. If the auction already exists, the keeper uses it.
 3. **Price it.** It reads the auction back, fetches the latest ledger, and computes `ratio := Profitability(auction, pool, ledger)`.
 4. **Gate on `MIN_PROFIT`.** If `ratio < MIN_PROFIT`, `Execute` returns immediately with a note like `not profitable (1.0140 < 1.0200)` — **no capital is drawn and no fill is attempted.**
-5. **Draw, fill, swap, return.** If the ratio clears the threshold, the keeper draws the bid amount from the vault, submits the fill, swaps any non-USDC collateral to USDC, and returns the proceeds.
+5. **Draw, fill, swap, return.** If the ratio clears the threshold, the keeper draws exactly what the repay legs need from the vault, submits **one atomic transaction** — fill + repay every debt leg + withdraw all seized collateral (a fill by itself moves no tokens; the filler assumes the dToken debt) — swaps any non-USDC collateral to USDC, and returns the measured proceeds.
 
 ### The Dutch-auction model (200 / 400 blocks)
 
