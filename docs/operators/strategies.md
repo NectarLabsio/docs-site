@@ -77,15 +77,15 @@ The returned number is a pure ratio: `lot_value / bid_cost`. It must be `>= MIN_
 
 ### Auction kinds
 
-The engine handles all three Blend auction types; the math above is identical for each (only the lot/bid contents differ). The on-chain auction enum maps to the `submit()` `request_type`:
+The keeper detects all three Blend auction kinds, but they move different assets, so it supports each to the level its verified mechanics allow. The on-chain auction enum maps to the `submit()` `request_type`:
 
-| Auction kind | Storage enum | `request_type` |
-|---|---|---|
-| User liquidation | `0` | `6` (`FillUserLiquidationAuction`) |
-| Bad debt | `1` | `7` (`FillBadDebtAuction`) |
-| Interest | `2` | `8` (`FillInterestAuction`) |
+| Auction kind | Storage enum | `request_type` | Keeper support |
+|---|---|---|---|
+| User liquidation | `0` | `6` (`FillUserLiquidationAuction`) | **Full** — atomic fill + repay + collateral withdrawal, vault-funded |
+| Bad debt | `1` | `7` (`FillBadDebtAuction`) | **Fill-and-hold** — atomic fill + repay from the operator's own float; the backstop-LP lot is held |
+| Interest | `2` | `8` (`FillInterestAuction`) | **Detected, deferred** — the bid is backstop LP the keeper does not hold |
 
-The Blend adapter's `Execute` currently creates and fills **user-liquidation** auctions (it calls `CreateAuction(..., 50)` then `FillAuction`). The lower-level `blend` package also exposes `FillBadDebtAuction`, `FillInterestAuction`, and `DetectAuctions` for custom adapters built on the [keeper-sdk](../developers/keeper-sdk).
+The profitability math above applies directly to user liquidations, where both legs are pool reserves the oracle prices. Bad-debt auctions are priced separately: their lot is the backstop LP token, valued at the backstop's own `token_spot_price` discounted by [`BAD_DEBT_LP_HAIRCUT_BPS`](./configuration#bad-debt-auctions) (default 50%), so the same `MIN_PROFIT` gate is applied to a deliberately conservative number. Interest auctions are logged and skipped — filling one requires pre-held, pre-approved backstop LP, which is outside the vault's USDC capital model. See [Blend Integration](../developers/blend-integration) for the full per-type flow.
 
 ## Tuning `MIN_PROFIT`
 

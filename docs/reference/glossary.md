@@ -130,7 +130,7 @@ The keeper's mean draw-to-return latency in milliseconds, exposed by `avg_respon
 
 ### Liquidation
 
-Closing out an unhealthy borrowing position so a lending pool stays solvent. In [Blend](#blend), a position with a [health factor](#health-factor) below 1 can be put up for auction; a keeper [fills](#lot--bid) the auction by paying the bid (covering the bad debt) and receiving the lot (the seized collateral). Nectar pools depositor capital so keepers can fill these auctions and return the profit.
+Closing out an unhealthy borrowing position so a lending pool stays solvent. In [Blend](#blend), a position with a [health factor](#health-factor) below 1 can be put up for auction; a keeper [fills](#lot--bid) the auction by taking on the borrower's debt and repaying it in the same transaction, receiving the lot (the seized collateral) in exchange. Nectar pools depositor capital so keepers can fill these auctions and return the profit.
 
 ### Health factor
 
@@ -158,16 +158,18 @@ The "fair price" point is at elapsed block 200, where both legs are at 100%. The
 
 The two sides of an auction:
 
-- **Lot** — what the keeper *receives* (the seized collateral, or backstop interest). During phase 1 the lot scales up from 0% to 100%.
-- **Bid** — what the keeper *pays* (covering the borrower's debt, or BLND for interest). During phase 2 the bid scales down from 100% to 0%.
+- **Lot** — what the keeper *receives*. During phase 1 the lot scales up from 0% to 100%.
+- **Bid** — what filling *costs* the keeper. During phase 2 the bid scales down from 100% to 0%.
 
-The keeper only fills when it is profitable: `Profitability(auction, pool, currentBlock)` returns `lot_value / bid_cost`, and the keeper acts when that exceeds `MIN_PROFIT` (default `1.02`). Blend distinguishes three auction kinds, each filled through the pool's `submit` with a different request type:
+The keeper only fills when it is profitable: `Profitability(auction, pool, currentBlock)` returns `lot_value / bid_cost`, and the keeper acts when that exceeds `MIN_PROFIT` (default `1.02`). Blend distinguishes three auction kinds, and they move genuinely different assets — the request type is not the only thing that changes:
 
-| Auction kind | `AuctionType` | Fill request type | What the lot is |
-| --- | --- | --- | --- |
-| User liquidation | 0 | 6 | a borrower's collateral |
-| Bad debt | 1 | 7 | bToken collateral, in exchange for socialized bad debt |
-| Interest | 2 | 8 | accumulated backstop interest, paid for in BLND |
+| Auction kind | `AuctionType` | Fill request type | Lot (received) | Bid (cost) | Keeper support |
+| --- | --- | --- | --- | --- | --- |
+| User liquidation | 0 | 6 | the borrower's collateral (bTokens) | the borrower's dToken debt, **assumed** and repaid in the same `submit` | Full |
+| Bad debt | 1 | 7 | **backstop LP tokens** (the BLND:USDC pool token) | the backstop's dToken debt, assumed and repaid in the same `submit` | Fill-and-hold, operator float |
+| Interest | 2 | 8 | accrued interest in underlying tokens | **backstop LP tokens** the filler must pre-hold and pre-approve | Detected, deferred |
+
+No auction type is filled by simply handing over tokens for a lot: in the first two the filler takes on debt *positions* and must repay them atomically, and the third demands an LP token a USDC-funded keeper does not hold.
 
 ### APY
 

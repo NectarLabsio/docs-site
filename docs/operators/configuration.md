@@ -60,6 +60,37 @@ The profitability check compares the Dutch-auction lot value against the bid cos
 
 ---
 
+## Bad-debt auctions {#bad-debt-auctions}
+
+Blend's bad-debt auctions pay the filler in **backstop LP tokens** (the
+BLND:USDC pool token), not USDC — so the keeper handles them on a separate,
+deliberately conservative path. These fills are funded by the **operator's own
+USDC float, never by vault capital**: the LP lot cannot be converted to vault
+USDC before mainnet, and a vault draw must return within the registry's
+`slash_timeout`. Both variables below are optional; the defaults are safe.
+
+| Variable | Default | Required? | Description |
+|----------|---------|-----------|-------------|
+| `BAD_DEBT_MAX_SPEND` | `1000000000` (100 USDC) | optional | Cap in 7-decimal stroops on how much of the **keeper's own float** a single bad-debt fill may spend. The keeper scales the fill percent down to fit the cap, and fills nothing when the cap is `0`. Set `0` to disable bad-debt fills entirely. |
+| `BAD_DEBT_LP_HAIRCUT_BPS` | `5000` (50%) | optional | Discount applied to the backstop LP's spot valuation when checking `MIN_PROFIT`. `5000` values the LP lot at half of the backstop's `token_spot_price`. Higher = more conservative; `10000` values the LP at zero, so no bad-debt fill ever clears the gate. |
+
+:::info Why a haircut
+The lot is valued at the backstop's own `token_spot_price` — the same number
+the pool uses to size the auction — but that price assumes the LP can be
+exited at par. It cannot, yet: the unwind is deferred until mainnet, and a
+comet exit pays swap fees and slippage on its 80% BLND leg. The haircut
+prices that in, so the keeper only fills once the Dutch curve has discounted
+the assumed debt well below the lot's face value.
+:::
+
+Interest auctions have **no configuration**: the keeper detects them, logs
+`interest auction seen, deferred`, and never bids. Their bid is backstop LP
+the keeper would have to pre-hold and pre-approve. See
+[Strategies](./strategies#auction-kinds) and
+[Blend Integration](../developers/blend-integration).
+
+---
+
 ## Protocol targets
 
 Which on-chain venues the keeper monitors. The Blend pool drives liquidations; the DeFindex vault drives optional rebalancing. Both are off by default — an empty value disables the corresponding adapter.
@@ -136,6 +167,8 @@ Every variable the keeper reads, in one place.
 | `SOROSWAP_ROUTER` | `""` | optional | empty disables Soroswap |
 | `PHOENIX_ROUTER` | `""` | optional | empty disables Phoenix |
 | `SLIPPAGE_BPS` | `100` | optional | integer in `[0, 10000]` |
+| `BAD_DEBT_MAX_SPEND` | `1000000000` | optional | keeper-float stroops per bad-debt fill; `0` disables |
+| `BAD_DEBT_LP_HAIRCUT_BPS` | `5000` | optional | integer in `[0, 10000]`; `10000` blocks every bad-debt fill |
 | `DEFINDEX_DRIFT_BPS` | `500` | optional | integer in `[0, 10000]` |
 | `KNOWN_DEPOSITORS` | `""` | optional | comma-separated `G...` addresses |
 
