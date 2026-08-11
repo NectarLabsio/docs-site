@@ -60,7 +60,7 @@ The profitability check compares the Dutch-auction lot value against the bid cos
 
 ---
 
-## Bad-debt auctions {#bad-debt-auctions}
+## Bad-debt auctions
 
 Blend's bad-debt auctions pay the filler in **backstop LP tokens** (the
 BLND:USDC pool token), not USDC — so the keeper handles them on a separate,

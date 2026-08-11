@@ -148,7 +148,7 @@ pub fn return_proceeds(
 The vault transfers `amount` USDC back in and books accounting against the keeper's outstanding `drawn`:
 
 - `repay = min(amount, active_liq)` is removed from `active_liq`.
-- `profit = amount - drawn` when `amount > drawn`; otherwise `0` (a return at or below the drawn amount books no profit). If no draw was tracked (`drawn == 0`), the whole amount is treated as donated profit.
+- `profit = amount - drawn` when `amount > drawn`; otherwise `0` (a return at or below the drawn amount books no profit). A return with **no** tracked draw (`drawn == 0`) is rejected outright with `NoDraw` (error 13) — there is no path for undrawn funds to be booked as vault profit.
 - `profit` is added to both `total_usdc` and `total_profit`.
 
 If a draw was outstanding, the vault clears it: `KeeperDraw` is removed, `KeeperRegistry.clear_draw(vault, keeper)` fires, and `record_execution(vault, keeper, true, profit, response_time_ms)` records the successful fill and latency on-chain. `response_time_ms` is the keeper-observed draw→fill→return elapsed time.

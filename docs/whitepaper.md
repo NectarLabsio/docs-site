@@ -139,10 +139,13 @@ Two functions move capital to and from keepers. Both require the keeper's author
 **Return.** `return_proceeds(keeper, amount, response_time_ms)` repays drawn capital plus any profit. The vault pulls `amount` USDC from the keeper, then books it against what *this* keeper owes (`drawn`, read from its `KeeperDraw` record):
 
 ```rust
+// VLT-2 anti-donation guard: only a keeper that actually drew may return.
+if drawn <= 0 { return Err(VaultError::NoDraw); }
+
 // principal repaid this call, capped at what THIS keeper owes
-let repay_target = if drawn > 0 { min(amount, drawn) } else { 0 };
+let repay_target = min(amount, drawn);
 let repay        = min(repay_target, state.active_liq);
-let profit       = if drawn == 0 { amount } else { amount - repay_target };
+let profit       = amount - repay_target;
 state.active_liq -= repay;
 state.total_usdc += profit;   // raises share price
 state.total_profit += profit;
@@ -153,7 +156,7 @@ Key invariants the implementation enforces:
 - **Profit is `amount − drawn`** when `amount > drawn`; a return at or below the drawn amount books **no** profit. Capping `repay_target` at `drawn` means a profitable return never deducts *another* keeper's outstanding draw from `active_liq`.
 - **Partial repayment keeps the obligation open.** If a keeper returns less than it drew, the remainder stays recorded in `KeeperDraw` and the registry's active-draw mark is retained — so a 1-stroop return cannot settle a 10,000 USDC draw, and the shortfall stays slash-eligible.
 - **Full settlement books the execution.** Only when the draw is fully repaid does the vault remove the `KeeperDraw` record, cross-call `clear_draw`, and call `record_execution(vault, keeper, true, profit, response_time_ms)` — recording the successful fill and latency on-chain.
-- **A donated return is allowed but discouraged.** If there is no tracked draw (`drawn == 0`), the whole `amount` is treated as donated profit. Off-chain keepers must only return proceeds for capital they actually drew.
+- **A donated return is impossible.** If there is no tracked draw (`drawn == 0`), `return_proceeds` reverts with `NoDraw` (13) before any transfer — the VLT-2 anti-donation guard, so nobody can inflate the share price with funds they never drew. One consequence is that keeper work funded from the operator's own float rather than a vault draw (Blend bad-debt fills) cannot credit the vault: that profit accrues to the operator.
 
 `get_keeper_draw(keeper)` is a read that returns a keeper's outstanding draw, letting the off-chain daemon cap any self-recovery return at exactly what it owes (see [stale-draw recovery](#failure-handling-and-backstops)).
 

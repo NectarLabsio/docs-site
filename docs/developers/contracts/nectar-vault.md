@@ -148,28 +148,23 @@ pub fn return_proceeds(
 
 The keeper returns capital (and any profit) after filling — or losing — an auction. `response_time_ms` is the keeper-observed draw-to-fill-to-return latency, forwarded to the registry to build the per-keeper average response-time metric.
 
+0. Read the keeper's outstanding draw `drawn = KeeperDraw(keeper)` and **reject the call with `NoDraw` (13) if `drawn <= 0`** — before any transfer. This is the VLT-2 anti-donation guard.
 1. Transfer `amount` USDC from the keeper into the vault.
-2. Read the keeper's outstanding draw `drawn = KeeperDraw(keeper)` (0 if none).
-3. Repay active liquidity: `repay = min(amount, active_liq)`; apply `active_liq -= repay`.
-4. Compute profit:
+2. Repay active liquidity: `repay = min(repay_target, active_liq)`; apply `active_liq -= repay`.
+3. Compute profit:
 
 ```rust
-let profit = if drawn > 0 && amount > drawn {
-    amount - drawn          // returned more than drawn → the excess is profit
-} else if drawn == 0 {
-    amount                  // no tracked draw → whole amount treated as donated profit
-} else {
-    0                       // returned <= drawn → no profit booked
-};
+let repay_target = min(amount, drawn);   // capped at what THIS keeper owes
+let profit       = amount - repay_target;
 ```
 
-5. Book profit: `total_usdc += profit`, `total_profit += profit`.
-6. If `drawn > 0`: remove the `KeeperDraw(keeper)` record, call `KeeperRegistry::clear_draw(vault, keeper)`, and call `KeeperRegistry::record_execution(vault, keeper, true, profit, response_time_ms)` to update the keeper's on-chain stats.
+4. Book profit: `total_usdc += profit`, `total_profit += profit`.
+5. Settle the draw: on full repayment remove the `KeeperDraw(keeper)` record, call `KeeperRegistry::clear_draw(vault, keeper)`, and call `KeeperRegistry::record_execution(vault, keeper, true, profit, response_time_ms)` to update the keeper's on-chain stats. On partial repayment the remainder stays recorded and slash-eligible.
 
 Emits the `return` event with `(amount, profit)`.
 
 :::info Partial returns and the no-draw case
-A return **at or below** the drawn amount (a partial recovery, e.g. an unprofitable fill) reduces `active_liq` by the returned amount but books **zero** profit. A return when no draw is tracked (`drawn == 0`) treats the entire amount as donated profit and does **not** touch the registry (no `clear_draw`/`record_execution`). The off-chain keeper uses [`get_keeper_draw`](#get_keeper_draw) to size a self-recovery so it returns exactly what it owes.
+A return **at or below** the drawn amount (a partial recovery, e.g. an unprofitable fill) reduces `active_liq` by the returned amount but books **zero** profit. A return when no draw is tracked (`drawn == 0`) **reverts with `NoDraw` (13)** — nothing transfers and no state changes. That means proceeds from work funded by the operator's own float rather than a vault draw (Blend bad-debt fills) cannot be credited to the vault at all. The off-chain keeper uses [`get_keeper_draw`](#get_keeper_draw) to size a self-recovery so it returns exactly what it owes.
 :::
 
 ### get_state

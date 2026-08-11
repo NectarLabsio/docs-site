@@ -103,6 +103,9 @@ pub enum VaultError {
     DepositCapExceeded = 8,
     WithdrawalCooldown = 9,
     DrawLimitExceeded = 10,
+    Paused = 11,
+    ZeroShares = 12,
+    NoDraw = 13,
 }
 ```
 
@@ -110,7 +113,7 @@ pub enum VaultError {
 `VaultError` skips `7` — there is no variant with that code. A returned
 `Error(Contract, #7)` from the vault address indicates a version mismatch (wrong
 contract, or a future build), not a known condition. Verify you are calling the
-current deployment.
+current deployment. Codes `1–6` and `8–13` are all live variants.
 :::
 
 | Code | Variant | Raised by | Trigger | Resolution |
@@ -124,6 +127,9 @@ current deployment.
 | 8 | `DepositCapExceeded` | `deposit` | `deposit_cap > 0` and `total_usdc + amount` would exceed the cap. | Deposit a smaller amount, or wait until withdrawals free up headroom. Testnet `deposit_cap` is `10_000_000` USDC. A cap of `0` disables the check. |
 | 9 | `WithdrawalCooldown` | `withdraw` | `now - last_deposit_time < withdraw_cooldown` — the cooldown since the **last deposit** has not elapsed. | Wait out the cooldown, then retry. Testnet `withdraw_cooldown` is `3600` s (1 h). Note any new deposit resets `last_deposit_time` and restarts the cooldown. |
 | 10 | `DrawLimitExceeded` | `draw` | `max_draw_per_keeper > 0` and the requested `amount` exceeds the per-keeper cap. | Draw `<=` the cap per call, or split a large liquidation across multiple draws. Testnet `max_draw_per_keeper` is `10_000` USDC. A cap of `0` disables the check. |
+| 11 | `Paused` | `deposit`, `withdraw`, `draw` | The vault is paused by the admin. | Wait for the admin to unpause. |
+| 12 | `ZeroShares` | `deposit` | The deposit is so small relative to the virtual-offset share price that it would mint zero shares (share-inflation defense, VLT-1). | Deposit a larger amount. |
+| 13 | `NoDraw` | `return_proceeds` | The keeper has no outstanding draw (`drawn <= 0`). The VLT-2 anti-donation guard blocks crediting the vault with funds that were never drawn. | Only return capital you actually drew — check [`get_keeper_draw`](../developers/contracts/nectar-vault#get_keeper_draw) first. Work funded from the operator's own float (Blend bad-debt fills) **cannot** be returned to the vault; that profit stays with the operator. |
 
 :::info Cross-contract failures during `draw`
 `draw` verifies the keeper against the registry (`get_keeper`) and then calls

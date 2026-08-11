@@ -141,7 +141,9 @@ Most depositors don't want to run a bot. Pooling capital opens liquidation yield
 
 ### What fees does Nectar charge?
 
-There is no separate management or performance fee taken by a Nectar treasury. The economics are entirely the share-price mechanism: profit returned by keepers raises the share price, so depositors capture the gain directly. Operators pay normal Stellar network transaction fees on the draw, fill, swap, and return transactions out of their own liquid balance.
+There is no separate management or performance fee taken by a Nectar treasury. For depositors the economics are the share-price mechanism: profit from **user-liquidation** fills — the vault-funded path — is returned by keepers and raises the share price, so depositors capture that gain directly. Operators pay normal Stellar network transaction fees on the draw, fill, swap, and return transactions out of their own liquid balance.
+
+Operators also run one path that is *not* depositor yield: Blend **bad-debt** auction fills are funded from the operator's own USDC float, never vault capital, and their profit accrues to the operator — the vault rejects a return from a keeper with no outstanding draw (`NoDraw`), so it cannot reach the share price.
 
 :::note
 The keeper-vs-vault **profit split** is described inconsistently across older project copy (some pages say a 90/10 split with the keeper keeping 10%; others say 10% returns to the vault). The contracts themselves do **not** hard-code any split — `return_proceeds` books `profit = return amount − drawn amount` into the vault, and the dashboards display the actual realized profit from on-chain records. Treat the precise split as unsettled marketing copy, not a contract guarantee, until it is reconciled.

@@ -67,7 +67,7 @@ A keeper repaying drawn capital plus profit after a fill. Implemented by `return
 - records the execution outcome and `response_time_ms` to the registry via `record_execution`, feeding the keeper's success-rate and average-response-time metrics.
 
 :::warning Only return proceeds against a real draw
-If a keeper calls `return_proceeds` with no tracked draw (`drawn == 0`), the contract treats the entire `amount` as donated profit. Off-chain keepers must only return proceeds for capital they actually drew — see the [ProtocolAdapter](#protocoladapter) `VaultClient` contract in the [adapter guide](../developers/adapter-guide).
+A keeper calling `return_proceeds` with no tracked draw (`drawn == 0`) is **rejected with `NoDraw` (error 13)** — the VLT-2 anti-donation guard. Only capital that was actually drawn can be returned, so work funded from the operator's own float (Blend bad-debt fills) cannot be credited to the vault and its profit stays with the operator. See the [ProtocolAdapter](#protocoladapter) `VaultClient` contract in the [adapter guide](../developers/adapter-guide).
 :::
 
 ---

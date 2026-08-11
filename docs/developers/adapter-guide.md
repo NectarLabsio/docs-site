@@ -111,7 +111,9 @@ type VaultClient interface {
 - `ReturnProceeds(amount, responseTimeMs)` — send `amount` stroops back to the vault and forward the observed draw→fill latency for the registry's average-response-time metric. Pass `0` for `responseTimeMs` when this keeper did not actually execute (e.g. another keeper won the auction); the registry then skips the response-time update.
 
 :::warning Only return when you actually drew
-If you call `ReturnProceeds` without a matching `Draw`, the vault's `drawn == 0` path books the returned amount as cost-free profit, inflating depositor yield. Gate the return on a positive draw, exactly as the Blend adapter does (`if bidAmt > 0 && res.Proceeds > 0`). Both `Draw` and `ReturnProceeds` reject non-positive amounts.
+`ReturnProceeds` **reverts with `NoDraw` (error 13)** when the keeper has no outstanding draw — the VLT-2 anti-donation guard, which exists so nobody can inflate the share price with funds they never drew. Only drawn capital can be returned. Gate the return on a positive draw, exactly as the Blend adapter does (`if bidAmt > 0 && res.Proceeds > 0`). Both `Draw` and `ReturnProceeds` reject non-positive amounts.
+
+A consequence worth designing around: if your adapter funds work from the **operator's own float** rather than a vault draw (as the Blend bad-debt path does), its profit **cannot** be credited to the vault through this entry point — it accrues to the operator.
 :::
 
 ## The GetTasks / Execute contract

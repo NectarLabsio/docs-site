@@ -149,8 +149,10 @@ risk-free.
   backstop's leftover debt (repaid at fill) in exchange for **backstop LP
   tokens** (the BLND:USDC pool token) — not USDC. The keeper funds these fills
   from its own operator float, never from vault capital, and holds the LP at a
-  conservative haircut valuation until it can be unwound (mainnet). Depositor
-  funds are not exposed to this path.
+  conservative haircut valuation until the operator can unwind it on mainnet.
+  Both the risk and the profit on this path belong to the operator: depositor
+  funds are not exposed to it, and its proceeds do not accrue to the vault
+  (the vault rejects a return from a keeper with no outstanding draw).
 
 When `return_proceeds` repays less than was drawn, the vault simply does not
 record a profit for that draw — the loss is absorbed by the pool and shows up as

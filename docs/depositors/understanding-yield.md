@@ -27,7 +27,9 @@ That realized profit is the yield. It is booked into the vault, raising the shar
 Realized profit is computed on-chain in `return_proceeds`. With a tracked draw of `drawn` and a returned `amount`, profit is `amount - drawn` when `amount > drawn`, otherwise `0`. The vault increments both `total_usdc` and `total_profit` by that profit. A return that is less than or equal to the drawn amount books no profit — it simply repays principal.
 :::
 
-Keepers do **not** keep a fee inside the contract. The on-chain split returns the full realized profit (`proceeds − drawn`) to the vault; the keeper's compensation model is described in [Operator Strategies](../operators/strategies). The dashboards display only actual on-chain realized profit, so no marketing split figure affects what you see.
+Keepers do **not** keep a fee inside the contract: on the vault-funded **user-liquidation** path, `return_proceeds` books the full realized profit (`proceeds − drawn`) to the vault. The dashboards display only actual on-chain realized profit, so no marketing split figure affects what you see.
+
+Operators do earn separately, outside the vault. Blend **bad-debt** auction fills are funded from the operator's own USDC float rather than vault capital, and their profit is kept by the operator — the vault rejects a return from a keeper with no outstanding draw (`NoDraw`), so that profit structurally cannot reach the share price. Your capital is not exposed to that path either; see [Risks](./risks).
 
 ## Share price mechanics
 
