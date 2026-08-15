@@ -184,8 +184,8 @@ This is the `MIN_PROFIT` threshold (default `1.02`) comparing the auction's `lot
 
 Checklist when you expect auctions but see none:
 
-1. **Is `BLEND_POOL` set and correct?** If `BLEND_POOL` is empty, the Blend adapter's `GetTasks` returns nothing — it is disabled. The current testnet pool is `CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF`.
-2. **Are there actually underwater positions?** The adapter discovers users from recent pool events (it scans back ~1000 ledgers). If no one is underwater, there is nothing to do.
+1. **Is `BLEND_POOLS` set and correct — and is the pool `active`?** If `BLEND_POOLS` is empty, the Blend adapter is disabled; a pool configured `:monitor` scans but never fills. Active fills on testnet run against the Nectar Sandbox pool `CBUBTHATT25SGJWXYWL47XN2J372XAJWTNKZAIKVMBBW6SYOIF6PCK3V`; the official TestnetV2 pool (`CCEBVDYM…`) is monitor-only because it settles a different USDC than the vault.
+2. **Are there actually underwater positions?** The adapter discovers borrowers from pool events over the RPC's full ~7-day retention window (cold start) and incrementally afterwards, persisting the set in `BORROWER_CACHE`. If no tracked borrower is underwater, there is nothing to do.
 3. **Is `MIN_PROFIT` too high?** Lower it (still above 1.0) if you are willing to take thinner margins, or wait for the Dutch auction to scale further in your favor.
 4. **Did another keeper win?** See [stale-draw recovery](#stale-draw-recovery) — the `already filled by another keeper` path.
 

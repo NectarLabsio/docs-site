@@ -58,11 +58,17 @@ export VAULT_CONTRACT="CDOGQY7NAE3BP4Q7RWBCBLW23Z36RNWNDNXX5DWNIEVMFEWP3GVEPXLR"
 To actually monitor for liquidations you also want the Blend pool and the network endpoints. These have testnet defaults, so the minimum useful testnet config adds just the pool:
 
 ```bash
-# Blend pool to monitor. Empty disables the liquidation cycle (vault-monitor-only).
-export BLEND_POOL="CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF"
+# Blend pools to monitor: ADDRESS[:mode[:POOL_USDC]] entries. Empty disables the
+# liquidation cycle (vault-monitor-only). The official TestnetV2 pool runs
+# monitor-only (it settles Blend-mock USDC, not the vault's Circle USDC);
+# active fills run on the Nectar Sandbox pool.
+export BLEND_POOLS=CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF:monitor:CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU,CBUBTHATT25SGJWXYWL47XN2J372XAJWTNKZAIKVMBBW6SYOIF6PCK3V:active
 
 # USDC token — required for collateral-swap proceeds and stale-draw recovery.
 export USDC_CONTRACT="CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA"
+
+# Recommended: persist the borrower-discovery index across restarts.
+export BORROWER_CACHE="$HOME/.nectar/borrowers.json"
 ```
 
 The endpoints below default to testnet and only need to be set if you are overriding them:
@@ -197,7 +203,7 @@ RestartSec=10
 WantedBy=multi-user.target
 ```
 
-The keeper is **stateless** — all state is read from chain each cycle — so it restarts safely. Stale-draw recovery means a crash mid-fill is repaired on the next start, provided `USDC_CONTRACT` is set. For containerized and Railway deployments, see [Docker](./docker).
+All authoritative state is re-read from chain each cycle, so the keeper restarts safely; the borrower-discovery index (`BORROWER_CACHE`) is the one artifact worth persisting (without it a restart re-backfills the ~7-day RPC retention window and cannot see borrowers idle longer than that). Stale-draw recovery means a crash mid-fill is repaired on the next start, provided `USDC_CONTRACT` is set. For containerized and Railway deployments, see [Docker](./docker).
 
 :::danger Keep XLM on hand
 Running out of XLM mid-fill can leave a draw outstanding. If `return_proceeds` is never called within `slash_timeout` (1 hour on testnet) of the draw, **anyone** can permissionlessly call `slash` and take `slash_rate_bps` (10%) of your stake. See [Staking & Slashing](./staking).

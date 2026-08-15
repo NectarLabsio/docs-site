@@ -21,7 +21,7 @@ Nectar is a monorepo of three independently deployed components plus a public SD
 | Component | Language / stack | Role | Where it runs |
 |---|---|---|---|
 | **Contracts** | Rust, Soroban SDK 22.x | Custody, share accounting, keeper registry, staking, slashing | Soroban Testnet |
-| **Keeper** | Go 1.24, `stellar/go` SDK | Stateless daemon: monitor Blend, fill auctions, draw/return capital | Railway |
+| **Keeper** | Go 1.24, `stellar/go` SDK | Chain-authoritative daemon: discover borrowers from events, fill auctions, draw/return capital | Railway |
 | **Frontend** | Next.js 14 (App Router), TypeScript, Tailwind | Depositor + operator UI, live dashboards | Vercel ([testnet.nectar.monster](https://testnet.nectar.monster)) |
 | **keeper-sdk** | Go 1.24 | Public framework so third parties can run their own keepers | `go get` (published Tranche 2) |
 
@@ -115,7 +115,7 @@ The registry validates that `caller` equals its stored `VaultAddr` via an intern
 
 ## The keeper daemon (Go)
 
-The keeper is a **stateless** Go daemon. It reads all state from chain each cycle, so it restarts safely and several keepers can run against the same vault and pool, racing each other.
+The keeper is a Go daemon that keeps **no authoritative state of its own**: balances, draws and positions are re-read from chain each cycle, so it restarts safely and several keepers can run against the same vault and pool, racing each other. Its one persistent artifact is the borrower-discovery index (`BORROWER_CACHE`), which lets a restart resume event replay instead of re-backfilling the RPC's ~7-day retention window.
 
 ```text
 keeper/
@@ -166,7 +166,7 @@ Each tick runs `cycle()`:
    - For each task: `res, err := ad.Execute(k.rpc, k.kp, task, k.vault)`; on error, log and continue to the next task. On success, fold the result into dashboard state.
 3. **Refresh dashboard state** — store discovered positions, re-read `vault.GetState`, and (if `KNOWN_DEPOSITORS` is set) read each depositor's `balance`.
 
-A failed adapter or task never aborts the cycle — the loop continues, and the next tick retries from fresh on-chain state. That is the whole point of statelessness.
+A failed adapter or task never aborts the cycle — the loop continues, and the next tick retries from fresh on-chain state. That is the point of keeping chain state authoritative.
 
 ## The multi-protocol adapter layer
 
@@ -199,7 +199,7 @@ A `Task` carries a `Priority` (0–10, higher runs first), an optional `Health` 
 
 ### Blend adapter (the reference)
 
-The Blend adapter is the production path. `GetTasks` loads the pool, discovers positions from pool events, computes each position's health factor, and emits one `liquidation` task per underwater position (`hf < 1.0`), with priority scaled by how underwater it is (`hf < 0.5` → 10, `< 0.8` → 7, `< 0.95` → 4, else 1). `Execute` creates the user-liquidation auction (at 50%), checks Dutch-auction profitability against `MIN_PROFIT`, draws the bid amount, fills the auction, swaps the seized collateral to USDC, and returns the proceeds.
+The Blend adapter is the production path. `GetTasks` loads the pool, discovers positions from pool events, computes each position's health factor, and emits one `liquidation` task per underwater position (`hf < 1.0`), with priority scaled by how underwater it is (`hf < 0.5` → 10, `< 0.8` → 7, `< 0.95` → 4, else 1). `Execute` creates the user-liquidation auction with a percent chosen by read-only on-chain simulation (Blend requires the post-liquidation health factor to land in a band — a hardcoded percent reverts), waits for Dutch-auction profitability against `MIN_PROFIT`, draws capital sized from the auction's debt legs, then submits ONE atomic fill+repay+withdraw, swaps the seized collateral to USDC, and returns the **measured** proceeds.
 
 The Dutch-auction model is two-phase over 400 blocks: the lot scales 0→100% over blocks 0–200 while the bid stays 100%, then the bid scales 100→0% over blocks 200–400 (after which the auction is expired). Profitability is `lot_value / bid_cost` (both oracle-priced); the keeper fills only when that ratio clears `MIN_PROFIT` (default 1.02).
 
@@ -258,7 +258,7 @@ Putting the pieces together, here is one full cycle of capital and information.
    read-only    │          │ draw(amount)            ▲                      │    │
   simulation    │          ▼                         │ return_proceeds      │    │
        │        │   ┌──────────────────────────────────────────────────┐   │    │
-       │        │   │              Blend pool + Reflector oracle        │   │    │
+       │        │   │              Blend pool + its price oracle         │   │    │
        │        └───┴──────────────────────────────────────────────────┴───┴────┘
        │                          ▲ fill auction │ seized collateral
   /api/performance,               │              ▼
@@ -293,7 +293,7 @@ These are the current (security-hardened, audit-prep) addresses the keeper and f
 | NectarVault | `CDOGQY7NAE3BP4Q7RWBCBLW23Z36RNWNDNXX5DWNIEVMFEWP3GVEPXLR` |
 | USDC (Circle testnet SAC) | `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` |
 | Blend pool (testnet V2) | `CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF` |
-| Reflector oracle | `CAZOKR2Y5E2OSWSIBRVZMJ47RUTQPIGVWSAQ2UISGAVC46XKPGDG5PKI` |
+| Blend testnet oracle (`oraclemock` — admin-settable mock; wasm-hash-verified, **not** Reflector) | `CAZOKR2Y5E2OSWSIBRVZMJ47RUTQPIGVWSAQ2UISGAVC46XKPGDG5PKI` |
 | Soroswap router | `CCJUD55AG6W5HAI5LRVNKAE5WDP5XGZBUDS5WNTIVDU7O264UZZE7BRD` |
 
 Registry config on testnet: `min_stake` = 100 USDC, `slash_timeout` = 3600 s, `slash_rate_bps` = 1000 (10%). Vault config: `deposit_cap` = 10,000,000 USDC, `withdraw_cooldown` = 3600 s, `max_draw_per_keeper` = 10,000 USDC.

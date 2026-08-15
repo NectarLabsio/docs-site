@@ -76,7 +76,7 @@ A keeper calling `return_proceeds` with no tracked draw (`drawn == 0`) is **reje
 
 ### Keeper
 
-An off-chain operator daemon (Go) that monitors a [Blend](#blend) pool, fills profitable [liquidation auctions](#liquidation) with vault capital, swaps seized collateral to USDC, and returns the proceeds. Keepers are stateless — all state is read from chain each cycle, so a keeper restarts safely. Each keeper runs against one keypair and must be [registered](#registry) and [staked](#stake) before it can [draw](#draw). Configuration is via environment variables (`KEEPER_SECRET`, `BLEND_POOL`, `REGISTRY_CONTRACT`, `VAULT_CONTRACT`, …).
+An off-chain operator daemon (Go) that monitors [Blend](#blend) pools, fills profitable [liquidation auctions](#liquidation) with vault capital, swaps seized collateral to USDC, and returns the proceeds. All authoritative state is re-read from chain each cycle, so a keeper restarts safely (its borrower-discovery index persists via `BORROWER_CACHE`). Each keeper runs against one keypair — one process per keypair — and must be [registered](#registry) and [staked](#stake) before it can [draw](#draw). Configuration is via environment variables (`KEEPER_SECRET`, `BLEND_POOLS`, `REGISTRY_CONTRACT`, `VAULT_CONTRACT`, …).
 
 ### Registry
 
@@ -245,7 +245,7 @@ The standard Soroban token contract wrapper for a Stellar asset, exposing the SE
 
 ### Reflector oracle
 
-[Reflector](https://reflector.network/) — the Stellar price-feed oracle. Blend's testnet pool prices its reserves through Reflector at `CAZOKR2Y5E2OSWSIBRVZMJ47RUTQPIGVWSAQ2UISGAVC46XKPGDG5PKI`; the keeper reads those prices to compute [health factors](#health-factor) and [auction profitability](#lot--bid). In Tranche 3 it also becomes the independent reference the [circuit breaker](#circuit-breaker) checks Blend's prices against.
+[Reflector](https://reflector.network/) — the Stellar price-feed oracle, and the planned **mainnet** reference the [circuit breaker](#circuit-breaker) will check Blend's prices against (Tranche 3). Note: Blend's *testnet* pool oracle at `CAZOKR2Y5E2OSWSIBRVZMJ47RUTQPIGVWSAQ2UISGAVC46XKPGDG5PKI` is **not** Reflector — its wasm hash matches Blend's `oraclemock`, a fixed-price, admin-settable mock. The keeper reads whatever oracle the pool configures to compute [health factors](#health-factor) and [auction profitability](#lot--bid).
 
 ### Circuit breaker
 

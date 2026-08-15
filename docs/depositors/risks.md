@@ -203,8 +203,9 @@ turn a profitable fill into a net loss.
 
 Both the keeper's profitability math (`lot_value / bid_cost`) and the DEX
 slippage floor rely on price data. Today that price comes from a **single
-source**: the Blend pool's own oracle (Reflector, testnet address
-`CAZOKR2Y5E2OSWSIBRVZMJ47RUTQPIGVWSAQ2UISGAVC46XKPGDG5PKI`).
+source**: the Blend pool's own oracle. On testnet that is Blend's
+admin-settable mock oracle (`oraclemock`, wasm-hash-verified — not Reflector) at
+`CAZOKR2Y5E2OSWSIBRVZMJ47RUTQPIGVWSAQ2UISGAVC46XKPGDG5PKI`.
 
 :::danger The oracle circuit breaker is not live yet
 A cross-referencing **oracle circuit breaker** — which would compare the primary

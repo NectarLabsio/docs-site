@@ -20,8 +20,9 @@ All contracts run on Soroban (Stellar's smart contract platform) and use **7-dec
 | KeeperRegistry | `CD33A7IGNCOLVQ4EEINBVMVA7IHWXGN57R6YLE5AJEEKPA6VKC2E4IQD` | [stellar.expert](https://stellar.expert/explorer/testnet/contract/CD33A7IGNCOLVQ4EEINBVMVA7IHWXGN57R6YLE5AJEEKPA6VKC2E4IQD) |
 | NectarVault | `CDOGQY7NAE3BP4Q7RWBCBLW23Z36RNWNDNXX5DWNIEVMFEWP3GVEPXLR` | [stellar.expert](https://stellar.expert/explorer/testnet/contract/CDOGQY7NAE3BP4Q7RWBCBLW23Z36RNWNDNXX5DWNIEVMFEWP3GVEPXLR) |
 | USDC (Circle testnet SAC) | `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` | [stellar.expert](https://stellar.expert/explorer/testnet/contract/CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA) |
-| Blend pool (V2) | `CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF` | [stellar.expert](https://stellar.expert/explorer/testnet/contract/CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF) |
-| Reflector oracle | `CAZOKR2Y5E2OSWSIBRVZMJ47RUTQPIGVWSAQ2UISGAVC46XKPGDG5PKI` | [stellar.expert](https://stellar.expert/explorer/testnet/contract/CAZOKR2Y5E2OSWSIBRVZMJ47RUTQPIGVWSAQ2UISGAVC46XKPGDG5PKI) |
+| Blend pool (V2, official testnet — monitor-only) | `CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF` | [stellar.expert](https://stellar.expert/explorer/testnet/contract/CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF) |
+| Nectar Sandbox pool (our Blend V2 stack — active fills) | `CBUBTHATT25SGJWXYWL47XN2J372XAJWTNKZAIKVMBBW6SYOIF6PCK3V` | [stellar.expert](https://stellar.expert/explorer/testnet/contract/CBUBTHATT25SGJWXYWL47XN2J372XAJWTNKZAIKVMBBW6SYOIF6PCK3V) |
+| Blend testnet oracle (`oraclemock` — admin-settable mock; wasm-hash-verified, **not** Reflector) | `CAZOKR2Y5E2OSWSIBRVZMJ47RUTQPIGVWSAQ2UISGAVC46XKPGDG5PKI` | [stellar.expert](https://stellar.expert/explorer/testnet/contract/CAZOKR2Y5E2OSWSIBRVZMJ47RUTQPIGVWSAQ2UISGAVC46XKPGDG5PKI) |
 | Soroswap router | `CCJUD55AG6W5HAI5LRVNKAE5WDP5XGZBUDS5WNTIVDU7O264UZZE7BRD` | [stellar.expert](https://stellar.expert/explorer/testnet/contract/CCJUD55AG6W5HAI5LRVNKAE5WDP5XGZBUDS5WNTIVDU7O264UZZE7BRD) |
 
 What each contract is:
@@ -29,8 +30,9 @@ What each contract is:
 - **KeeperRegistry** — Nectar's operator registry. Tracks keeper stake, status, and on-chain performance, and handles slashing. Owned by Nectar. See [KeeperRegistry contract reference](../developers/contracts/keeper-registry).
 - **NectarVault** — Nectar's USDC deposit pool. Holds pooled capital, mints and burns SEP-41 shares, and lends to registered keepers via `draw`. Owned by Nectar. See [NectarVault contract reference](../developers/contracts/nectar-vault).
 - **USDC (Circle testnet SAC)** — Circle's official testnet USDC, wrapped as a Stellar Asset Contract (issuer `USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`, `decimals=7`). Obtain it from the [Circle testnet faucet](https://faucet.circle.com) — it is not admin-minted. It is still test-only USDC with no real-world value, but it is the same asset issuer Circle uses on testnet, not a Nectar mock token. Mainnet (Tranche 3) uses Circle's mainnet USDC.
-- **Blend pool (V2)** — The Blend Protocol lending pool the default keeper monitors for liquidation auctions. Owned by Blend, not Nectar. See [Blend integration](../developers/blend-integration).
-- **Reflector oracle** — The price feed Blend's pool uses to compute health factors. Owned by Reflector, not Nectar.
+- **Blend pool (V2)** — Blend's official testnet lending pool. The keeper scans it in **monitor** mode only: it settles Blend's mock USDC, a *different asset* from the vault's Circle USDC, so execution is disabled by the keeper's settle-asset guard. Owned by Blend, not Nectar. See [Blend integration](../developers/blend-integration).
+- **Nectar Sandbox pool** — Nectar's own Blend V2 stack (pool + backstop + comet + admin oracle) whose reserves are the real vault asset (Circle USDC + XLM). This is where active fills and every end-to-end evidence run happen on testnet.
+- **Blend testnet oracle** — The price feed Blend's testnet pool uses to compute health factors. Despite earlier docs calling it "Reflector", its on-chain wasm hash matches Blend's `oraclemock` — a fixed-price, admin-settable mock. Reflector remains the planned **mainnet** circuit-breaker reference (Tranche 3).
 - **Soroswap router** — The DEX router the keeper uses to swap seized collateral back into USDC after a fill (Tranche 2). Owned by Soroswap, not Nectar. See [DEX swaps](../operators/dex-swaps).
 
 :::tip Phoenix and DeFindex

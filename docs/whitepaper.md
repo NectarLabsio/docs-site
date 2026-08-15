@@ -253,7 +253,7 @@ The slashed amount is **transferred to the vault** (it is *not* burned — it fl
 
 ### The keeper daemon
 
-The keeper is a **stateless** Go daemon. It holds no persistent state — it reads everything it needs from chain each cycle, so it restarts safely, and several keepers can run against the same vault and pool, racing each other. Configuration is via environment variables only (`KEEPER_SECRET`, `REGISTRY_CONTRACT`, `VAULT_CONTRACT`, `BLEND_POOL`, `USDC_CONTRACT`, `SOROSWAP_ROUTER`, `PHOENIX_ROUTER`, `SLIPPAGE_BPS`, `DEFINDEX_VAULT`, `POLL_INTERVAL`, `MIN_PROFIT`, …).
+The keeper is a Go daemon that keeps **no authoritative state of its own** — every balance, draw and position is re-read from chain each cycle, so it restarts safely, and several keepers can run against the same vault and pool, racing each other. Its one persistent artifact is the borrower-discovery index (`BORROWER_CACHE`): a restart resumes from it, and a cold start rebuilds it from pool events over the RPC's ~7-day retention window (a borrower idle longer than that window survives only in the cache). Configuration is via environment variables only (`KEEPER_SECRET`, `REGISTRY_CONTRACT`, `VAULT_CONTRACT`, `BLEND_POOLS`, `USDC_CONTRACT`, `BORROWER_CACHE`, `SOROSWAP_ROUTER`, `PHOENIX_ROUTER`, `SLIPPAGE_BPS`, `DEFINDEX_VAULT`, `POLL_INTERVAL`, `MIN_PROFIT`, …).
 
 Each tick (default `POLL_INTERVAL` = 10s) runs one `cycle()`:
 
@@ -318,7 +318,7 @@ ratio = lot_value / bid_cost
 If `ratio < MIN_PROFIT` (default `1.02`), the keeper **does not draw and does not fill** — it logs `not profitable` and moves on. Otherwise it commits capital. The `1.02` floor means the lot must be worth at least 2% more than the bid before the keeper risks pooled funds; it is configurable per operator and validated to be `> 0` at startup. (When the bid has fully scaled out, the ratio is effectively infinite — the lot is free.)
 
 :::warning Pricing is only as good as the oracle
-Lot and bid values come from the Blend pool's oracle prices (Reflector on testnet). A stale or manipulated oracle feeds straight into this gate. The Tranche 3 oracle circuit breaker (see the next section) is the planned defense; today the `MIN_PROFIT` floor and the admin `pause` control are the protections in effect.
+Lot and bid values come from the Blend pool's oracle prices (on testnet, Blend's admin-settable mock oracle — not Reflector). A stale or manipulated oracle feeds straight into this gate. The Tranche 3 oracle circuit breaker (see the next section) is the planned defense; today the `MIN_PROFIT` floor and the admin `pause` control are the protections in effect.
 :::
 
 ### The lifecycle: detect → draw → fill → swap → return
@@ -358,7 +358,7 @@ Multiple keepers may race the same auction. The first confirmed transaction wins
                           verify on draw│  │  record_execution / slash          ▼   │
                                         ▼  │                                  Blend pool
                                    KeeperRegistry                          (Dutch auctions,
-                              (stake, performance, slash)                  Reflector oracle)
+                              (stake, performance, slash)                  + pool oracle)
 ```
 
 ### Failure handling and backstops
@@ -382,7 +382,7 @@ Today the protocol is live on testnet only, and a **single admin key — the dep
 | **Admin keys** | A single deployer key sets `VaultConfig` / `RegistryConfig` and can `pause` registration. It cannot move depositor funds. | Config-only authority; no fund-moving admin path. | Admin **multisig** (Tranche 3). |
 | **Keeper honesty** | Keepers run off-chain code that draws real capital. | Bounded by **stake + permissionless slashing**, the per-keeper draw cap (`max_draw_per_keeper`), the registered-keeper check on every draw, and stale-draw recovery. A dishonest keeper loses stake to the pool. | Larger stake / dynamic parameters as the network grows. |
 | **Blend integrity** | Nectar fills Blend's auctions and trusts Blend's solvency and auction accounting. | Read-only pricing; the keeper only commits capital when the profitability gate clears. | Multi-protocol adapter layer reduces single-protocol dependence. |
-| **Oracle integrity** | Auction pricing and health factors use Blend's oracle (Reflector). A manipulated feed could mislead the gate. | `MIN_PROFIT` floor, oracle-anchored DEX slippage floor, admin `pause`. | **Oracle circuit breaker** (Tranche 3). |
+| **Oracle integrity** | Auction pricing and health factors use Blend's pool oracle (a mock on testnet; production feeds on mainnet). A manipulated feed could mislead the gate. | `MIN_PROFIT` floor, oracle-anchored DEX slippage floor, admin `pause`. | **Oracle circuit breaker** (Tranche 3). |
 
 The protocol has **not been audited** — the external audit is upcoming, though the current testnet contracts already carry an internal security-review pass. USDC on testnet is Circle testnet USDC with no real-world value.
 
@@ -412,7 +412,7 @@ Nectar deliberately ships the trust-minimizing primitives first — staking, sla
 1. **Stellar Developer Documentation.** Stellar Development Foundation. [https://developers.stellar.org/](https://developers.stellar.org/)
 2. **Soroban — Smart Contracts on Stellar.** Soroban SDK and platform documentation. [https://developers.stellar.org/docs/build/smart-contracts/overview](https://developers.stellar.org/docs/build/smart-contracts/overview)
 3. **Blend Protocol.** Soroban lending protocol; the liquidation auctions Nectar fills. [https://www.blend.capital/](https://www.blend.capital/) · Docs: [https://docs.blend.capital/](https://docs.blend.capital/)
-4. **Reflector Oracle.** Stellar price-feed oracle; Blend's price source on testnet and the planned circuit-breaker reference. [https://reflector.network/](https://reflector.network/)
+4. **Reflector Oracle.** Stellar price-feed oracle; the planned independent circuit-breaker reference on mainnet (Blend's testnet pool uses a mock oracle, not Reflector). [https://reflector.network/](https://reflector.network/)
 5. **Soroswap.** Decentralized exchange / AMM router on Soroban; Nectar's primary collateral → USDC swap venue. [https://soroswap.finance/](https://soroswap.finance/)
 6. **Phoenix.** Soroban AMM; Nectar's fallback swap venue. [https://www.phoenix-hub.io/](https://www.phoenix-hub.io/)
 7. **DeFindex.** Soroban yield-vault protocol; target of Nectar's multi-protocol DeFindex adapter. [https://defindex.io/](https://defindex.io/)

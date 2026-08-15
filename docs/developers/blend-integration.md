@@ -15,13 +15,14 @@ The low-level pool/auction/position logic is the `blend` package (`keeper/blend/
 
 ## Monitored pool (testnet)
 
-The keeper monitors a single Blend pool, set via the `BLEND_POOL` environment variable. The current testnet target is:
+The keeper monitors one or more Blend pools, set via the `BLEND_POOLS` environment variable (comma-separated `ADDRESS[:mode[:POOL_USDC]]`; the legacy single-pool `BLEND_POOL` is still honored). The current testnet targets are:
 
 | Contract | Address |
 | --- | --- |
-| Blend pool (testnet V2) | `CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF` |
-| Reflector oracle (used by the pool) | `CAZOKR2Y5E2OSWSIBRVZMJ47RUTQPIGVWSAQ2UISGAVC46XKPGDG5PKI` |
-| USDC (Circle testnet SAC, settlement asset) | `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` |
+| Blend pool (testnet V2, official) — **monitor-only**: it settles Blend-mock USDC (`CAQCFVLO…`), not the vault's Circle USDC, so execution is disabled by the settle-asset guard | `CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF` |
+| Nectar Sandbox pool (our own Blend V2 stack) — **active**: its reserves are the real vault asset | `CBUBTHATT25SGJWXYWL47XN2J372XAJWTNKZAIKVMBBW6SYOIF6PCK3V` |
+| Blend testnet oracle used by the official pool (`oraclemock` — admin-settable mock; wasm-hash-verified, **not** Reflector) | `CAZOKR2Y5E2OSWSIBRVZMJ47RUTQPIGVWSAQ2UISGAVC46XKPGDG5PKI` |
+| USDC (Circle testnet SAC — the **vault's** settlement asset) | `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` |
 
 :::note USDC on testnet vs. mainnet
 On testnet, USDC is Circle testnet USDC — a Circle-issued Stellar Asset Contract (SAC) with 7-decimal precision (`1 USDC = 10,000,000` stroops), from the [Circle faucet](https://faucet.circle.com). Mainnet deployment (Tranche 3) switches the settlement asset to Circle's mainnet USDC; the integration logic is identical because both expose the standard SAC interface.
@@ -202,13 +203,13 @@ if ratio < a.cfg.MinProfit {
 
 | Variable | Default | Validation | Meaning |
 | --- | --- | --- | --- |
-| `BLEND_POOL` | *(empty — disabled)* | — | Blend pool contract to monitor. Empty disables the Blend adapter. |
+| `BLEND_POOLS` | *(empty — disabled)* | — | `ADDRESS[:mode[:POOL_USDC]]` list of pools to monitor. Empty disables the Blend adapter (legacy `BLEND_POOL` honored as fallback). |
 | `MIN_PROFIT` | `1.02` | must be `> 0` | Minimum `lot_value / bid_cost` ratio required to fill. |
 | `POLL_INTERVAL` | `10` | range `[3, 300]` | Seconds between monitoring cycles. |
 | `USDC_CONTRACT` | *(empty)* | — | Settlement asset; collateral is swapped into this. |
 
 :::warning Pricing is only as good as the oracle
-The lot and bid values come from the Blend pool's oracle prices (Reflector on testnet). A stale or manipulated oracle feeds straight into the gate. Tranche 3 adds an oracle circuit breaker that cross-references Reflector and pauses the keeper on excessive deviation. See [Risks](../depositors/risks).
+The lot and bid values come from the Blend pool's oracle prices — on testnet that oracle is an admin-settable mock (`oraclemock`), on mainnet a production feed. A stale or manipulated oracle feeds straight into the gate. Tranche 3 adds an oracle circuit breaker that cross-references an independent feed (Reflector, on mainnet) and pauses the keeper on excessive deviation. See [Risks](../depositors/risks).
 :::
 
 ## Filling an auction

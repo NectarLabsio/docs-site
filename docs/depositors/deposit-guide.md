@@ -45,7 +45,15 @@ The vault accepts exactly one asset: the Circle testnet USDC SAC at the address 
 | Contract (SAC) | `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` |
 | Issuer | `USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5` |
 
-This is **Circle's official testnet USDC**, not a Nectar mock token. To get a test balance, mint USDC to your address from the [Circle testnet faucet](https://faucet.circle.com) (select the Stellar network). Once you hold a balance, it will appear in Freighter under **Assets** (you may need to add the asset by its issuer or contract address).
+This is **Circle's official testnet USDC**, not a Nectar mock token. Because it wraps a classic Stellar asset, your account needs a **trustline** to `USDC:GBBD47IF…` before it can hold any.
+
+The vault page automates the whole funding flow in its **Wallet Funding** panel:
+
+1. **Account detection** — a wallet with no testnet account gets a one-click **Friendbot** funding button (creates the account with test XLM).
+2. **Trustline detection** — if the USDC trustline is missing, an **Add USDC Trustline** button builds the `changeTrust` operation for your wallet to sign.
+3. **Faucet** — once the trustline exists, a **Get N USDC** button claims test USDC from the keeper's treasury faucet (`POST /api/faucet`; the amount and remaining treasury are read live from `/api/faucet/info`, one claim per address per cooldown). The faucet is a treasury *payment*, not a mint — Circle's USDC cannot be minted by Nectar — so it can run dry; the [Circle testnet faucet](https://faucet.circle.com) (select the Stellar network) is the upstream source and always works.
+
+Once you hold a balance, it will appear in Freighter under **Assets** (you may need to add the asset by its issuer or contract address).
 
 :::tip 7-decimal precision
 Every amount on Stellar is an integer at 7-decimal precision. **1 USDC = 10,000,000 stroops.** The app handles this conversion for you — you type dollars, it submits stroops — but it matters when you read raw contract values or events.

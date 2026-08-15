@@ -52,7 +52,7 @@ In short: smart-contract risk, oracle risk, keeper risk, and the risk that seize
 
 - **Smart contract risk** — unaudited Rust/Soroban contracts could contain a bug that drains the vault or blocks withdrawals.
 - **Liquidation risk** — if collateral price moves against a keeper between fill and sale, the return can be less than the draw. The keeper's stake covers the shortfall first; a loss larger than stake is eaten by the vault.
-- **Oracle risk** — Blend relies on the Reflector oracle. A manipulated or stale print can liquidate a position at the wrong health factor. The cross-reference circuit breaker is a Tranche 3 deliverable; it does not exist on-chain yet.
+- **Oracle risk** — Blend relies on its pool oracle (on testnet an admin-settable mock, not Reflector; production feeds on mainnet). A manipulated or stale print can liquidate a position at the wrong health factor. The cross-reference circuit breaker (against Reflector, on mainnet) is a Tranche 3 deliverable; it does not exist on-chain yet.
 - **Impermanent loss** — **none.** The vault is single-asset USDC; there is no two-token LP exposure.
 
 ### What stops a keeper from stealing the drawn USDC?

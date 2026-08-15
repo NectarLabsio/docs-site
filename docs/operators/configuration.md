@@ -97,7 +97,10 @@ Which on-chain venues the keeper monitors. The Blend pool drives liquidations; t
 
 | Variable | Default | Required? | Description |
 |----------|---------|-----------|-------------|
-| `BLEND_POOL` | `""` (empty) | optional | Blend pool contract ID to monitor for liquidatable positions. When empty, the Blend adapter's task scan returns no tasks (the keeper runs but finds nothing to do). |
+| `BLEND_POOLS` | `""` (empty) | optional | Comma-separated `ADDRESS[:mode[:POOL_USDC]]` entries. `mode` is `active` (default — vault capital may fill this pool's auctions) or `monitor` (scan + report only). `POOL_USDC` declares a pool that settles a **different** USDC than `USDC_CONTRACT` — such a pool is execution-disabled regardless of mode (the keeper will not route vault capital through an unconverted settle asset). Empty disables Blend scanning. |
+| `BLEND_POOL` | `""` (empty) | optional | Legacy single-pool variable, honored (in `active` mode) only when `BLEND_POOLS` is unset. Prefer `BLEND_POOLS`. |
+| `BORROWER_CACHE` | `""` (empty) | recommended | Path for the persisted borrower index (put it on a mounted volume). Borrowers are discovered from pool events; the cache lets a restart resume instead of re-backfilling the RPC retention window (~7 days). A borrower idle **longer** than that window survives only in the cache — losing it is a bounded loss of coverage, not just of time. Empty disables persistence. |
+| `WATCH_ADDRESSES` | `""` (empty) | optional | Additive comma-separated addresses probed every cycle whether or not any event named them. A supplement to event-driven discovery, not the mechanism. |
 | `USDC_CONTRACT` | `""` (empty) | optional | USDC token contract. Seized collateral is swapped into this asset. When empty, stale-draw recovery and direct-USDC lot crediting are both disabled. |
 | `DEFINDEX_VAULT` | `""` (empty) | optional | DeFindex vault contract to rebalance. When empty, the DeFindex adapter is **not registered**. This adapter never draws Nectar vault capital — it only rebalances the DeFindex vault's own funds. |
 
@@ -161,7 +164,9 @@ Every variable the keeper reads, in one place.
 | `POLL_INTERVAL` | `10` | optional | integer in `[3, 300]` |
 | `MIN_PROFIT` | `1.02` | optional | float `> 0` |
 | `API_PORT` | `8080` | optional | — |
-| `BLEND_POOL` | `""` | optional | empty disables Blend scanning |
+| `BLEND_POOLS` | `""` | optional | `ADDR[:mode[:POOL_USDC]]` list; empty disables Blend scanning (`BLEND_POOL` honored as legacy fallback) |
+| `BORROWER_CACHE` | `""` | recommended | path on a mounted volume; empty disables persistence |
+| `WATCH_ADDRESSES` | `""` | optional | additive always-probed addresses |
 | `USDC_CONTRACT` | `""` | optional | empty disables swap + stale-draw recovery |
 | `DEFINDEX_VAULT` | `""` | optional | empty disables the DeFindex adapter |
 | `SOROSWAP_ROUTER` | `""` | optional | empty disables Soroswap |
@@ -183,7 +188,7 @@ These are the **current** security-hardened (audit-prep) testnet contracts. See 
 | `REGISTRY_CONTRACT` | `CD33A7IGNCOLVQ4EEINBVMVA7IHWXGN57R6YLE5AJEEKPA6VKC2E4IQD` |
 | `VAULT_CONTRACT` | `CDOGQY7NAE3BP4Q7RWBCBLW23Z36RNWNDNXX5DWNIEVMFEWP3GVEPXLR` |
 | `USDC_CONTRACT` | `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` |
-| `BLEND_POOL` | `CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF` |
+| `BLEND_POOLS` | `CCEBVDYM…4HGF:monitor:CAQCFVLO…RCJU,CBUBTHATT…CK3V:active` (official TestnetV2 pool monitor-only — it settles Blend-mock USDC, a different asset from the vault's Circle USDC; active fills run on the Nectar Sandbox pool) |
 | `SOROSWAP_ROUTER` | `CCJUD55AG6W5HAI5LRVNKAE5WDP5XGZBUDS5WNTIVDU7O264UZZE7BRD` |
 
 :::info
@@ -200,7 +205,7 @@ Liquidations only, no DEX swapping (returns only collateral that is already USDC
 export KEEPER_SECRET="S..."
 export REGISTRY_CONTRACT="CD33A7IGNCOLVQ4EEINBVMVA7IHWXGN57R6YLE5AJEEKPA6VKC2E4IQD"
 export VAULT_CONTRACT="CDOGQY7NAE3BP4Q7RWBCBLW23Z36RNWNDNXX5DWNIEVMFEWP3GVEPXLR"
-export BLEND_POOL="CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF"
+export BLEND_POOLS="CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF:monitor:CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU"
 ```
 
 Everything else defaults sensibly for testnet.
@@ -215,7 +220,8 @@ export KEEPER_NAME="my-keeper"
 export REGISTRY_CONTRACT="CD33A7IGNCOLVQ4EEINBVMVA7IHWXGN57R6YLE5AJEEKPA6VKC2E4IQD"
 export VAULT_CONTRACT="CDOGQY7NAE3BP4Q7RWBCBLW23Z36RNWNDNXX5DWNIEVMFEWP3GVEPXLR"
 export USDC_CONTRACT="CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA"
-export BLEND_POOL="CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF"
+export BLEND_POOLS="CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF:monitor:CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU"
+export BORROWER_CACHE="/app/state/borrowers.json"
 export SOROSWAP_ROUTER="CCJUD55AG6W5HAI5LRVNKAE5WDP5XGZBUDS5WNTIVDU7O264UZZE7BRD"
 export SLIPPAGE_BPS="100"
 export POLL_INTERVAL="5"
@@ -232,7 +238,8 @@ KEEPER_NAME=my-keeper
 REGISTRY_CONTRACT=CD33A7IGNCOLVQ4EEINBVMVA7IHWXGN57R6YLE5AJEEKPA6VKC2E4IQD
 VAULT_CONTRACT=CDOGQY7NAE3BP4Q7RWBCBLW23Z36RNWNDNXX5DWNIEVMFEWP3GVEPXLR
 USDC_CONTRACT=CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA
-BLEND_POOL=CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF
+BLEND_POOLS=CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF:monitor:CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU
+BORROWER_CACHE=/app/state/borrowers.json
 SOROSWAP_ROUTER=CCJUD55AG6W5HAI5LRVNKAE5WDP5XGZBUDS5WNTIVDU7O264UZZE7BRD
 SLIPPAGE_BPS=100
 POLL_INTERVAL=10

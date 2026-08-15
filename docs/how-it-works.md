@@ -68,7 +68,7 @@ The depositor never burns shares to earn — yield comes purely from a rising sh
 
 ### 2. Detect
 
-A registered keeper polls the Blend pool every cycle (`POLL_INTERVAL`, default 10s). It loads pool reserves and oracle prices, discovers borrower positions, and computes each position's health factor:
+A registered keeper polls the Blend pool every cycle (`POLL_INTERVAL`, default 10s). Borrowers are **discovered from the pool's own events** — the keeper maintains a persistent borrower index (`BORROWER_CACHE`) that replays only the ledgers since its last sync, so there is no address list to configure. Position state itself is always re-read from `get_positions` (no Blend event carries a post-action balance). Each cycle the keeper loads pool reserves and oracle prices and computes each tracked position's health factor:
 
 ```text
 HF = Σ(collateral · BRate · price · collateralFactor) / Σ(liability · DRate · price / liabilityFactor)
@@ -86,9 +86,9 @@ pub fn draw(env: Env, keeper: Address, amount: i128) -> Result<(), VaultError>
 
 The vault, in order:
 
-1. Enforces the per-keeper draw limit (only when `max_draw_per_keeper > 0`): reverts `DrawLimitExceeded` if `amount > max_draw_per_keeper` (exact limit allowed; testnet limit is 10,000 USDC). The limit is **per draw call**, not cumulative.
-2. Computes `available = total_usdc - active_liq` and reverts `InsufficientVault` if `amount > available`.
-3. Calls `KeeperRegistry.get_keeper(keeper)` cross-contract to verify the keeper is registered (the call must succeed; its return value is not inspected).
+1. Computes `available = total_usdc - active_liq` and reverts `InsufficientVault` if `amount > available`.
+2. Enforces the per-keeper draw limit (only when `max_draw_per_keeper > 0`): reverts `DrawLimitExceeded` if the keeper's **cumulative outstanding** draw (`prior KeeperDraw + amount`) would exceed `max_draw_per_keeper` (exact limit allowed; testnet limit is 10,000 USDC). A keeper cannot loop `draw()` past the cap.
+3. Calls `KeeperRegistry.verify_keeper(keeper)` cross-contract, which traps (reverting the draw) if the keeper is unregistered **or inactive** — an explicit active check, so a slashed (deactivated) keeper cannot draw.
 4. Transfers `amount` USDC to the keeper, adds `amount` to that keeper's outstanding `KeeperDraw`, and increments `active_liq`.
 5. If `amount > 0`, calls `KeeperRegistry.mark_draw(vault, keeper)`, which sets `has_active_draw = true` and records `last_draw_time` — the slashing clock starts here.
 

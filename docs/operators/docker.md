@@ -5,7 +5,7 @@ description: Run a Nectar keeper with docker-compose, deploy it to Railway, and 
 
 # Docker & Deployment
 
-The Nectar keeper is a single static Go binary. It is stateless — every cycle reads its state from chain, so restarts are always safe and there are no volumes to manage. This page covers the three supported ways to run it: locally with `docker-compose`, on Railway (the path the reference `keeper-alpha` / `keeper-beta` operators use), and the one-command packaging planned for Tranche 3.
+The Nectar keeper is a single static Go binary. Everything authoritative is re-read from chain each cycle, so restarts are always safe; the one artifact worth persisting is the borrower-discovery index (`BORROWER_CACHE` — mount a volume for it, or a restart re-backfills the RPC's ~7-day event retention window and loses any borrower idle longer than that). This page covers the three supported ways to run it: locally with `docker-compose`, on Railway (the path the reference `keeper-alpha` / `keeper-beta` operators use), and the one-command packaging planned for Tranche 3.
 
 :::info
 New to keepers? Start with [Keeper Setup](./setup) to generate a keypair and stake, then come back here to containerize it. Every environment variable is documented in the [Configuration Reference](./configuration).
@@ -59,7 +59,12 @@ KEEPER_B_SECRET=S...
 REGISTRY_CONTRACT=CD33A7IGNCOLVQ4EEINBVMVA7IHWXGN57R6YLE5AJEEKPA6VKC2E4IQD
 VAULT_CONTRACT=CDOGQY7NAE3BP4Q7RWBCBLW23Z36RNWNDNXX5DWNIEVMFEWP3GVEPXLR
 USDC_CONTRACT=CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA
-BLEND_POOL=CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF
+# Official TestnetV2 pool monitor-only (it settles Blend-mock USDC, not the
+# vault's Circle USDC — an active mismatch refuses to start); active fills run
+# on the Nectar Sandbox pool.
+BLEND_POOLS=CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF:monitor:CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU,CBUBTHATT25SGJWXYWL47XN2J372XAJWTNKZAIKVMBBW6SYOIF6PCK3V:active
+# Persist the borrower-discovery index across restarts (mount this path)
+BORROWER_CACHE=/app/state/borrowers.json
 
 # DEX (collateral → USDC after fills); Soroswap primary, Phoenix optional
 SOROSWAP_ROUTER=CCJUD55AG6W5HAI5LRVNKAE5WDP5XGZBUDS5WNTIVDU7O264UZZE7BRD
@@ -172,7 +177,7 @@ healthcheckPath = "/healthz"
 healthcheckTimeout = 30
 ```
 
-Railway uses the `/healthz` probe to gate deploys and the `ON_FAILURE` restart policy (max 5 retries) to recover crashes. Because the keeper is stateless, a restart re-reads everything from chain.
+Railway uses the `/healthz` probe to gate deploys and the `ON_FAILURE` restart policy (max 5 retries) to recover crashes. A restart re-reads all authoritative state from chain; point `BORROWER_CACHE` at a mounted volume so discovery resumes instead of re-backfilling.
 
 ### 1. Link the service and push
 
@@ -194,14 +199,14 @@ Set the **public** (non-secret) variables with the helper script, which writes t
 ./scripts/railway-keeper-env.sh keeper-alpha   # or keeper-beta
 ```
 
-This sets `KEEPER_NAME`, `REGISTRY_CONTRACT`, `VAULT_CONTRACT`, `USDC_CONTRACT`, `SOROBAN_RPC`, `HORIZON_URL`, `POLL_INTERVAL`, `MIN_PROFIT`, and `API_PORT`. `BLEND_POOL` is set only when it is non-empty in your shell (the Railway CLI rejects empty values), so export it first or set it later:
+This sets `KEEPER_NAME`, `REGISTRY_CONTRACT`, `VAULT_CONTRACT`, `USDC_CONTRACT`, `SOROBAN_RPC`, `HORIZON_URL`, `POLL_INTERVAL`, `MIN_PROFIT`, and `API_PORT`. The pool list is set only when it is non-empty in your shell (the Railway CLI rejects empty values), so export it first or set it later:
 
 ```bash
-BLEND_POOL=CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF \
+BLEND_POOLS=CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF:monitor:CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU,CBUBTHATT25SGJWXYWL47XN2J372XAJWTNKZAIKVMBBW6SYOIF6PCK3V:active \
   ./scripts/railway-keeper-env.sh keeper-alpha
 
 # or afterwards
-railway variables --set BLEND_POOL=CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF
+railway variables --set BLEND_POOLS=CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF:monitor:CAQCFVLOBK5GIULPNZRGATJJMIZL5BSP7X5YJVMGCPTUEPFM4AVSRCJU,CBUBTHATT25SGJWXYWL47XN2J372XAJWTNKZAIKVMBBW6SYOIF6PCK3V:active
 ```
 
 :::danger
@@ -243,7 +248,7 @@ Until Tranche 3 ships, build from source — locally with `docker compose up --b
 
 - **Container exits immediately** — a required variable is missing. The keeper exits with `missing required env: <KEY>` if `KEEPER_SECRET`, `REGISTRY_CONTRACT`, or `VAULT_CONTRACT` is blank. Check `docker compose logs keeper-alpha`.
 - **Out-of-range value** — `POLL_INTERVAL` (3–300), `MIN_PROFIT` (> 0), `SLIPPAGE_BPS` / `DEFINDEX_DRIFT_BPS` (0–10000) are validated at startup; a bad value prints to stderr and exits.
-- **Registers but never fills** — usually a deprecated `BLEND_POOL` or contract address, or the keeper has no underwater positions to act on. With `BLEND_POOL` empty the keeper runs in vault-monitor-only mode (API serves, no liquidation cycle).
+- **Registers but never fills** — usually a deprecated pool/contract address in `BLEND_POOLS`, a pool configured `:monitor`, or no underwater positions to act on. With `BLEND_POOLS` empty the keeper runs in vault-monitor-only mode (API serves, no liquidation cycle). An `active` pool that does not settle the vault's USDC makes the keeper **refuse to start** with an explanatory error.
 - **Stale `.env`** — recreate the container after editing it; compose does not reload env on a plain `up`.
 
 For everything else, see [Troubleshooting](./troubleshooting).
